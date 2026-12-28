@@ -18,15 +18,21 @@ cd "path\to\leakproof"
 python app.py
 ```
 
-Open <http://localhost:8000> (or double-click `start-windows.bat`), press **Set up demo**, then:
+Open <http://localhost:8000> (or double-click `start-windows.bat`), and follow the side menu from top to bottom:
 
-1. **Tester** tab: for each tester, **Choose hidden versions and send signed receipt**.
-2. **Studio** tab: **Check receipt and deliver** (use **Deliver with sabotage** on one tester to show the selective-failure attack).
-3. **Tester** tab: **Open delivery**, then **Leak a photo** from one tester.
-4. **Investigate**: **Read the versions visible in the photo** → the matching copy → **Take … to the judge**.
-5. **Judge**: **Tester opens the receipt** → CONFIRMED.
-6. **Investigate**: **Fabricate a leak** against another tester → Judge → REJECTED (framing caught).
-7. **Judge**: **Check a failed delivery** for the sabotaged tester → STUDIO CHEATED.
+1. **Before LeakProof**: a simplified simulation of what goes wrong with a normal watermark.
+2. **Live demo**, 10 steps: package the scene, testers pick and sign, the studio delivers, testers open their copy, Bilal leaks a photo, the studio finds a suspect, the judge confirms it, the studio tries to frame Carla, the judge rejects it, and Dani proves the sabotage. Each step says what to press, and **Show the crypto** and **Show the code** explain what runs behind it.
+3. **After LeakProof**: play the studio and try to frame Carla yourself (simplified simulation).
+4. **The cryptography**: 12 pages. Arrow keys turn the pages and **C** shows the real source code.
+
+The sabotage breaks version B of one hidden spot, so it only shows if Dani picked B there (about half the time). **Start the demo over** at the bottom of the menu creates new keys and a new scene.
+
+## Troubleshooting
+
+- **Port 8000 is already in use:** run `python app.py 8001` and open <http://localhost:8001>.
+- **`pip` is not recognized:** run `python -m pip install cryptography`.
+- **Start the demo from zero:** stop the app, delete the `data` folder, then run it again.
+- **Setup takes a few seconds:** it is generating the RSA keys for the studio and the four testers.
 
 ## Tests
 
@@ -52,14 +58,15 @@ python -m unittest discover -s tests -t . -v
 
 | File | What it does |
 | --- | --- |
-| `leakproof/ot.py` | RSA oblivious transfer (our own code), key validation, toy example, the e = 65537 attack |
+| `leakproof/ot.py` | RSA oblivious transfer (implemented in this project, not from a library), key validation, toy example, the e = 65537 attack |
 | `leakproof/studio.py` | Package, fingerprint assignment, receipt check, delivery, investigation, fake-leak demo |
 | `leakproof/tester.py` | Tester app: receipt, open delivery, leak photo, signed opening |
 | `leakproof/judge.py` | The judge's checks and the cheating-evidence check |
 | `leakproof/common.py` | AES-GCM, RSA-PSS, RSA-OAEP, SHA-256 wrappers around the `cryptography` library |
 | `leakproof/scene.py` | The demo scene: 32 spots with two visible versions each |
+| `leakproof/snippets.py` | Picks the source code shown in the portal |
 | `leakproof/store.py` | Keeps studio, tester and public data in separate folders |
-| `app.py`, `static/` | The four screens |
+| `app.py`, `static/` | The web server and the screens; `static/flow.js` is the guided walkthrough, `static/story.js` the Before / After simulation and the cryptography pages |
 
 ## Limits
 

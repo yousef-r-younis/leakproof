@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, urlparse
 from leakproof import scene as scene_mod
 from leakproof.common import fingerprint
 from leakproof.judge import check_cheating_evidence, judge
+from leakproof.snippets import snippet
 from leakproof.store import Store
 from leakproof.studio import Studio, StudioError
 from leakproof.tester import Tester, TesterError
@@ -97,6 +98,10 @@ def pick_cover(sid: str, n_hidden: int, n_assigned: int) -> set[int]:
 def api(path: str, body: dict, q: dict):
     if path == "/api/state":
         return state()
+    if path == "/api/art":   # drawings for the Before / After simulation
+        return {"spots": scene_mod.CATALOGUE[:16]}
+    if path == "/api/code":  # source code shown in the Crypto tab
+        return {"snippets": snippet(q["page"])}
     if path == "/api/setup":
         store.reset()
         studio.setup()
@@ -187,7 +192,7 @@ class Handler(BaseHTTPRequestHandler):
         f = (STATIC / name).resolve()
         if STATIC.resolve() not in f.parents or not f.is_file():
             return self._send(404, b"not found", "text/plain")
-        ctype = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css"}.get(f.suffix, "application/octet-stream")
+        ctype = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".mp4": "video/mp4"}.get(f.suffix, "application/octet-stream")
         self._send(200, f.read_bytes(), ctype)
 
     def do_GET(self):

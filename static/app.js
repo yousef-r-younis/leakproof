@@ -2,8 +2,8 @@
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let S = null, tab = 'studio';
-const ui = { scene: null, tester: null, leak: null, inv: null, judge: null, request: null, opened: null };
+let S = null, tab = 'before';
+const ui = { scene: null, tester: null, leak: null, inv: null, judge: null, request: null, step: 'before', panel: null, honest: null, fake: null, accused: null, marks: new Set() };
 
 async function api(path, body) {
   const r = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
@@ -28,9 +28,10 @@ async function refresh() {
   render();
 }
 function render() {
-  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  syncStep(); renderSide(); renderGuide().catch((e) => toast(e.message, true));
+  if (tab === 'before' || tab === 'after' || tab === 'crypto') return Story.render(app, tab).catch((e) => toast(e.message, true));
   if (!S.ready) return renderSetup();
-  ({ studio: renderStudio, tester: renderTester, investigate: renderInvestigate, judge: renderJudge, how: renderHow })[tab]();
+  ({ studio: renderStudio, tester: renderTester, investigate: renderInvestigate, judge: renderJudge })[tab]();
 }
 const sceneSelect = () => sel('sceneSel', S.scenes.map((s) => ({ v: s.id, t: s.title })), ui.scene, (x) => `${x.t} (${x.v.slice(0, 6)})`);
 
@@ -64,16 +65,13 @@ function renderStudio() {
   const sc = curScene();
   app.innerHTML = `<h1>Studio</h1>
   <p class="muted">Signing key ${S.studio.sign_fp} · OT key ${S.studio.ot_bits}-bit N with a ${S.studio.ot_e_bits}-bit prime exponent e &gt; N</p>
-  <div class="card"><h2>Package a scene</h2><div class="row"><input type="text" id="title" value="Chapter 8: The Storm" style="max-width:340px">
+  ${ui.step === 'deliver' ? '' : `<div class="card"><h2>Package another scene</h2><div class="row"><input type="text" id="title" value="Chapter 8: The Storm" style="max-width:340px">
     <label class="row small" style="margin:0;font-weight:400"><input type="checkbox" id="cheatIdent"> dishonest: make one hidden spot's A and B identical</label>
-    <button class="primary" data-act="scene">Encrypt and sign package</button></div></div>
+    <button class="primary" data-act="scene">Encrypt and sign package</button></div></div>`}
   ${sc ? `<div class="card"><div class="row"><h2 style="margin:0">Scene</h2>${sceneSelect()}</div>
     <p class="mono-small">Package SHA-256 ${sc.hash}<br>32 spots, each version under its own AES-256-GCM key; package hash signed with RSA-PSS</p>
-    ${spotMap(sc)}
-    <h3>Testers</h3><table><tr><th>Tester</th><th>Status</th><th>Receipt (first v values, all the studio sees)</th><th></th></tr>
-    ${S.testers.map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(sc.testers[t.id])}</td><td class="mono-small">${(sc.receipts[t.id] || []).map(esc).join('<br>')}</td>
-      <td>${sc.testers[t.id] === 'receipt sent' ? `<button class="primary" data-act="deliver" data-t="${t.id}">Check receipt and deliver</button> <button data-act="deliver" data-t="${t.id}" data-sabotage="1">Deliver with sabotage</button>` : ''}</td></tr>`).join('')}
-    </table></div>` : ''}`;
+    ${ui.step === 'deliver' ? '<h3>Testers</h3><table><tr><th>Tester</th><th>Status</th><th>Receipt (first v values, all the studio sees)</th><th></th></tr>' + S.testers.map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(sc.testers[t.id])}</td><td class="mono-small">${(sc.receipts[t.id] || []).map(esc).join('<br>')}</td>
+      <td>${sc.testers[t.id] === 'receipt sent' ? `<button class="primary" data-act="deliver" data-t="${t.id}">Check receipt and deliver</button> <button data-act="deliver" data-t="${t.id}" data-sabotage="1">Deliver with sabotage</button>` : ''}</td></tr>`).join('') + '</table>' : spotMap(sc)}</div>` : ''}`;
 }
 
 // ---------------------------------------------------------------- Tester
@@ -92,7 +90,7 @@ function renderTester() {
     </div>
     ${ui.request && ui.request.t === ui.tester ? `<h3>Receipt sent</h3><p class="small">The studio receives only these random-looking numbers (one per hidden spot):</p><div class="hexrain">${ui.request.vs.map(esc).join(' ')}</div><p class="small muted">16 values · each looks random whatever the pick</p>
       <details><summary class="small">My secret picks (stay on this device)</summary><p class="mono-small">${ui.request.picks_local_only.join(' ')}</p></details>` : ''}
-    ${st === 'delivery FAILED' ? `<div class="verify-bad"><b>Delivery invalid.</b> One of the studio's replies does not open. The signed reply was saved as evidence; the app will not ask again with this receipt. Take it to the judge (Judge tab).</div>` : ''}
+    ${st === 'delivery FAILED' ? `<div class="verify-bad"><b>Delivery invalid.</b> One of the studio's replies does not open. The signed reply was saved as evidence; the app will not ask again with this receipt. Take it to the judge.</div>` : ''}
   </div>
   <div class="card scene-view" id="copy">${st === 'opened' ? '<p class="muted">Loading copy…</p>' : '<p class="muted">No copy opened yet.</p>'}</div>`;
   if (st === 'opened') api(`/api/tester/copy?tester=${ui.tester}&scene=${sc.id}`).then((r) => { $('#copy').innerHTML = `<h2>My copy</h2>${r.svg}`; });
@@ -105,22 +103,24 @@ function clueGrid(sc, clues) {
     <span class="small muted" title="${esc(sc.labels[i][c ?? 0])}">${c === undefined ? 'not visible' : esc(sc.labels[i][c].split(': ')[1])}</span></div>`; }).join('')}</div>`;
 }
 function readClues() { const c = {}; document.querySelectorAll('[data-clue]').forEach((s) => { if (s.value !== '') c[s.dataset.clue] = Number(s.value); }); return c; }
+const frameCard = () => `<div class="card"><h2>A dishonest studio tries to frame someone</h2><p class="small">The studio builds a fake leak using the tester's assigned versions (it knows those) and guesses the 16 hidden ones.</p>
+    <div class="row">${sel('frameSel', S.testers.map((x) => ({ v: x.id, t: x.name })), 'carla', (x) => x.t)}<button class="danger" data-act="frame">Fabricate a leak</button></div></div>`;
 function renderInvestigate() {
-  if (!S.leaks.length) { app.innerHTML = `<h1>Investigate</h1><div class="card"><p>No leaks yet. In the Tester tab, open a copy and press <b>Leak a photo</b>.</p></div>`; return; }
+  if (ui.step === 'frame' && !fakeLeak() && S.leaks.length + COUNT(OPENED) > 0) { app.innerHTML = frameCard(); return; }
+  if (!S.leaks.length) { app.innerHTML = `<h1>Investigate</h1><div class="card"><p>No leaks yet. Go to the step <b>Bilal leaks a photo</b> first.</p></div>`; return; }
   const leak = S.leaks.find((l) => l.id === ui.leak); const sc = S.scenes.find((s) => s.id === leak.scene);
   const inv = ui.inv && ui.inv.leak === leak.id ? ui.inv : null;
   const clues = inv ? Object.fromEntries(Object.entries(inv.clues).map(([k, v]) => [Number(k), v])) : {};
   app.innerHTML = `<h1>Investigate</h1>
+  ${inv ? `<div class="card"><h2>Which copy matches?</h2><p class="small">${inv.visible_assigned} of 16 assigned spots are visible. ${inv.unique_guaranteed ? 'With at most 5 hidden from view, only one copy can match (patterns differ in at least 6 spots).' : 'Too many assigned spots are hidden to guarantee a single match.'}</p>
+    <table><tr><th>Tester</th><th>Assigned spots that differ</th></tr>${inv.rows.map((r) => `<tr class="${r.mismatches === 0 ? 'winner' : ''}"><td>${esc(S.testers.find((t) => t.id === r.tester_id)?.name || r.tester_id)}</td><td>${r.mismatches} of ${r.visible_assigned}</td></tr>`).join('')}</table>
+    ${inv.matches.length ? `<div class="row" style="margin-top:12px"><button class="primary" data-act="tojudge" data-t="${inv.matches[0]}">Take ${esc(inv.matches[0])} to the judge</button></div>` : '<p>No copy matches.</p>'}</div>` : ''}
   <div class="card"><div class="row"><label style="margin:0">Leak</label>${sel('leakSel', S.leaks.map((l) => ({ v: l.id, t: l.label })), ui.leak, (x) => x.t)}
     <button class="primary" data-act="autoread">Read the versions visible in the photo</button></div>
     <div class="scene-view" id="leakView" style="margin-top:12px"></div></div>
   ${inv ? `<div class="card"><h2>Clues from the photo</h2><p class="small muted">Edit any clue you read differently, then search again.</p>${clueGrid(sc, clues)}
-    <button data-act="research">Search again with these clues</button>
-    <h3>Which copy matches?</h3><p class="small">${inv.visible_assigned} of 16 assigned spots are visible. ${inv.unique_guaranteed ? 'With at most 5 hidden from view, only one copy can match (patterns differ in at least 6 spots).' : 'Too many assigned spots are hidden to guarantee a single match.'}</p>
-    <table><tr><th>Tester</th><th>Assigned spots that differ</th></tr>${inv.rows.map((r) => `<tr class="${r.mismatches === 0 ? 'winner' : ''}"><td>${esc(S.testers.find((t) => t.id === r.tester_id)?.name || r.tester_id)}</td><td>${r.mismatches} of ${r.visible_assigned}</td></tr>`).join('')}</table>
-    ${inv.matches.length ? `<div class="row" style="margin-top:12px"><button class="primary" data-act="tojudge" data-t="${inv.matches[0]}">Take ${esc(inv.matches[0])} to the judge</button></div>` : '<p>No copy matches.</p>'}</div>` : ''}
-  <div class="card"><h2>A dishonest studio tries to frame someone</h2><p class="small">The studio builds a fake leak using the tester's assigned versions (it knows those) and guesses the 16 hidden ones.</p>
-    <div class="row">${sel('frameSel', S.testers.map((x) => ({ v: x.id, t: x.name })), '', (x) => x.t)}<button class="danger" data-act="frame">Fabricate a leak</button></div></div>`;
+    <button data-act="research">Search again with these clues</button></div>` : ''}
+  ${ui.step === 'frame' ? frameCard() : ''}`;
   api(`/api/leak?id=${leak.id}`).then((r) => { $('#leakView').innerHTML = r.svg; });
 }
 
@@ -131,26 +131,13 @@ function renderJudge() {
   const j = ui.judge && leak && ui.judge.leak === leak.id ? ui.judge : null;
   const sc = curScene();
   app.innerHTML = `<h1>Judge</h1><p class="muted">An independent judge checks the studio's accusation using only signed material.</p>
-  ${leak ? `<div class="card"><div class="row"><label style="margin:0">Leak</label>${sel('leakSel', S.leaks.map((l) => ({ v: l.id, t: l.label })), ui.leak, (x) => x.t)}</div>
+  ${ui.step === 'cheat' ? '' : leak ? `<div class="card"><div class="row"><label style="margin:0">Leak</label>${sel('leakSel', S.leaks.map((l) => ({ v: l.id, t: l.label })), ui.leak, (x) => x.t)}</div>
     ${inv ? `<div class="row" style="margin-top:10px"><label style="margin:0">Accused</label>${sel('accSel', S.testers.map((x) => ({ v: x.id, t: x.name })), ui.accused || inv.matches[0], (x) => x.t)}
-      <button class="primary" data-act="judge">Tester opens the receipt</button><button data-act="judge" data-refuse="1">Tester refuses</button></div>` : '<p class="note">First read the clues for this leak in the Investigate tab.</p>'}
+      <button class="primary" data-act="judge">Tester opens the receipt</button><button data-act="judge" data-refuse="1">Tester refuses</button></div>` : '<p class="note">First read the photo in the step before this one.</p>'}
     ${j ? `<div class="verdict ${j.verdict}">${esc({ confirmed: 'CONFIRMED: the leak came from this copy', 'confirmed-by-refusal': 'CONFIRMED BY REFUSAL', rejected: 'REJECTED: not this tester\'s copy', inconclusive: 'INCONCLUSIVE' }[j.verdict])}</div>
       <p>${esc(j.summary)}</p>${steps(j.steps)}${j.truth ? `<p class="note">Demo only, ground truth: this leak was made by <b>${esc(j.truth)}</b>.</p>` : ''}` : ''}</div>` : '<div class="card"><p>No leaks yet.</p></div>'}
-  <div class="card"><h2>Check a failed delivery</h2><p class="small">A tester whose delivery failed shows the studio-signed reply and opens their pick. If the reply does not open, the studio's own signature proves it cheated.</p>
-    <div class="row">${sel('evTester', S.testers.map((x) => ({ v: x.id, t: x.name })), ui.tester, (x) => x.t)} ${sceneSelect()}<button data-act="evidence">Check evidence</button></div><div id="evOut"></div></div>`;
-}
-
-function renderHow() {
-  app.innerHTML = `<h1>How LeakProof works</h1>
-  <div class="card"><h2>Two kinds of spots</h2><p>Every tester downloads the same encrypted scene with 32 spots, each with version A or B.</p>
-  <ul><li><b>16 assigned spots</b>: the studio chooses each tester's versions (any two testers differ in at least 6). They point to whose copy leaked.</li>
-  <li><b>16 hidden spots</b>: the tester chooses, through RSA oblivious transfer, and the studio cannot see the choice. They prove the leak really came from that copy: the studio cannot fake them, because it does not know them.</li></ul></div>
-  <div class="card"><h2>Mechanisms</h2><table><tr><th>Mechanism</th><th>Used for</th></tr>
-  <tr><td>AES-256-GCM</td><td>Every version of every spot, the shared content and each delivery; associated data binds scene, spot and version</td></tr>
-  <tr><td>RSA oblivious transfer (our own code)</td><td>Hidden picks: v = x_b + k^e mod N; studio answers both, tester can open only one</td></tr>
-  <tr><td>RSA-PSS (SHA-256)</td><td>Studio signs the package and deliveries; testers sign receipts and openings</td></tr>
-  <tr><td>RSA-OAEP (SHA-256)</td><td>Wraps each delivery's AES key for its tester</td></tr>
-  <tr><td>SHA-256</td><td>Package hash, x0/x1 derivation, OT key derivation</td></tr></table></div>`;
+  ${ui.step !== 'cheat' ? '' : `<div class="card"><h2>Check a failed delivery</h2><p class="small">A tester whose delivery failed shows the studio-signed reply and opens their pick. If the reply does not open, the studio's own signature proves it cheated.</p>
+    <div class="row">${sel('evTester', S.testers.map((x) => ({ v: x.id, t: x.name })), ui.tester, (x) => x.t)} ${sceneSelect()}<button data-act="evidence">Check evidence</button></div><div id="evOut"></div></div>`}`;
 }
 
 // ---------------------------------------------------------------- events
@@ -161,7 +148,10 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'accSel') { ui.accused = e.target.value; }
 });
 document.addEventListener('click', (e) => {
-  const tb = e.target.closest('#tabs button'); if (tb) { tab = tb.dataset.tab; render(); return; }
+  const sp = e.target.closest('[data-step]'); if (sp) { goStep(sp.dataset.step); return; }
+  const fl = e.target.closest('[data-flow]'); if (fl) { flowAct(fl.dataset.flow, fl); return; }
+  const st = e.target.closest('[data-story]'); if (st) { const to = Story.act(tab, st.dataset.story); if (typeof to === 'string') goStep(to); else render(); return; }
+  const gs = e.target.closest('[data-guess]'); if (gs) { const k = gs.dataset.guess; Story.pick(Number(k)); render(); $(`[data-guess="${k}"]`)?.focus(); return; }
   const el = e.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act; const sc = curScene();
   const go = (fn) => busy(el, async () => { await fn(); await refresh(); });
@@ -170,12 +160,19 @@ document.addEventListener('click', (e) => {
   else if (a === 'deliver') go(async () => { await api('/api/studio/deliver', { scene: sc.id, tester: el.dataset.t, sabotage: !!el.dataset.sabotage }); toast('Delivered'); });
   else if (a === 'request') go(async () => { const r = await api('/api/tester/request', { tester: ui.tester, scene: sc.id }); ui.request = { ...r, t: ui.tester }; toast('Receipt signed and sent'); });
   else if (a === 'open') go(async () => { try { await api('/api/tester/open', { tester: ui.tester, scene: sc.id }); toast('Copy opened'); } catch (err) { toast(err.message, true); } });
-  else if (a === 'leak') go(async () => { const r = await api('/api/tester/leak', { tester: ui.tester, scene: sc.id }); ui.leak = r.id; tab = 'investigate'; toast('Photo leaked online'); });
-  else if (a === 'frame') go(async () => { const r = await api('/api/studio/frame', { scene: S.leaks.find((l) => l.id === ui.leak).scene, accused: $('#frameSel').value }); ui.leak = r.id; ui.inv = null; toast('Fake leak created'); });
-  else if (a === 'autoread') go(async () => { const r = await api('/api/investigate', { leak: ui.leak }); ui.inv = { ...r, leak: ui.leak }; });
+  else if (a === 'leak') go(async () => { const r = await api('/api/tester/leak', { tester: ui.tester, scene: sc.id }); ui.leak = ui.honest = r.id; ui.inv = null; tab = 'investigate'; toast('Photo leaked online'); });
+  else if (a === 'frame') go(async () => { const r = await api('/api/studio/frame', { scene: sc.id, accused: $('#frameSel').value }); ui.leak = ui.fake = r.id; ui.inv = null; ui.accused = null; toast('Fake leak created'); });
+  else if (a === 'autoread') go(async () => { const r = await api('/api/investigate', { leak: ui.leak }); ui.inv = { ...r, leak: ui.leak }; if (['match', 'frame'].includes(ui.step)) ui.marks.add(ui.step); });
   else if (a === 'research') go(async () => { const r = await api('/api/investigate', { leak: ui.leak, clues: readClues() }); ui.inv = { ...r, leak: ui.leak }; });
   else if (a === 'tojudge') { ui.accused = el.dataset.t; tab = 'judge'; render(); }
-  else if (a === 'judge') go(async () => { const acc = $('#accSel').value; ui.accused = acc; const r = await api('/api/judge', { leak: ui.leak, accused: acc, clues: ui.inv.clues, refuse: !!el.dataset.refuse }); ui.judge = { ...r, leak: ui.leak }; });
-  else if (a === 'evidence') busy(el, async () => { const r = await api('/api/evidence', { tester: $('#evTester').value, scene: $('#sceneSel').value }); $('#evOut').innerHTML = steps([[r.studio_cheated ? 'bad' : 'info', r.studio_cheated ? `STUDIO CHEATED: ${r.reason}` : r.reason]]); });
+  else if (a === 'judge') go(async () => { const acc = $('#accSel').value; ui.accused = acc; const r = await api('/api/judge', { leak: ui.leak, accused: acc, clues: ui.inv.clues, refuse: !!el.dataset.refuse }); ui.judge = { ...r, leak: ui.leak }; if (['confirm', 'reject'].includes(ui.step)) ui.marks.add(ui.step); });
+  else if (a === 'evidence') busy(el, async () => { const r = await api('/api/evidence', { tester: $('#evTester').value, scene: $('#sceneSel').value }); ui.marks.add('cheat'); renderSide(); renderGuide(); $('#evOut').innerHTML = steps([[r.studio_cheated ? 'bad' : 'info', r.studio_cheated ? `STUDIO CHEATED: ${r.reason}` : r.reason]]); });
+});
+// the video is not in the public repository: show the quote as text when it is missing
+document.addEventListener('error', (e) => { if (e.target.classList?.contains('closing')) e.target.outerHTML = '<p class="ar" dir="rtl" lang="ar">في عالم الاستخبارات: أفضل وسيلة لكشف مصدر التسريب هي زرع معلومة مختلفة في كل دائرة، ومراقبة ما يعود منها.</p>'; }, true);
+// arrow keys move through the steps; C shows the code
+document.addEventListener('keydown', (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  const b = { ArrowRight: 'next', ArrowLeft: 'back', c: 'code' }[e.key]; if (b) ($(`[data-story=${b}]:not(:disabled)`) || (cur().tab === tab && !$('.story') && $(`[data-flow=${b}]`)))?.click();
 });
 refresh().catch((e) => { app.innerHTML = `<div class="card"><h2>Cannot reach the app</h2><p>${esc(e.message)}</p></div>`; });

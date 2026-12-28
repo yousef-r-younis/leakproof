@@ -18,17 +18,17 @@
       </svg>
       <span><span class="name glitch">Leak<span>Proof</span></span><span class="tag">FRAME-PROOF LEAK TRACING</span></span>
     </span>
-    <nav class="tabs" id="tabs">
-      <button data-tab="studio" class="active">Studio</button>
-      <button data-tab="tester">Tester</button>
-      <button data-tab="investigate">Investigate</button>
-      <button data-tab="judge">Judge</button>
-      <button data-tab="how">How it works</button>
-    </nav>
+    <span class="spacer"></span>
     <span class="status-led">RSA-OT ONLINE</span>
   </header>
-  <main id="app"><p class="muted">Loading…</p></main>
+  <div class="shell">
+    <nav class="flowside" id="tabs" aria-label="Project steps"></nav>
+    <main><section id="guide" class="card guide" hidden></section><div id="app"><p class="muted">Loading…</p></div></main>
+  </div>
+  <footer class="foot">CENG625 Cryptography and Advanced Computer Security &middot; Lebanese International University<br>Yousef Younis &amp; Moayad Salloum &middot; Instructor: Dr. Omair Faraj</footer>
   <div id="toast"></div>
+  <script src="/story.js"></script>
+  <script src="/flow.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
