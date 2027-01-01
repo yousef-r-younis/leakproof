@@ -34,7 +34,7 @@ def judge(store: Store, scene_id: str, accused: str, clues: dict[int, int], stud
     # 1. package
     if package_hash(pkg) != doc["package_sha256"] or not verify(studio["sign_pub"], doc["signature"], {"package_sha256": doc["package_sha256"]}):
         bad("Studio signature on the scene package is INVALID")
-        return done("rejected", "The package itself is not authentic.")
+        return done("rejected", "The scene package was altered or was not signed by the studio, so it cannot be used as evidence.")
     ok(f"Studio RSA-PSS signature on package {doc['package_sha256'][:12]}… verified")
 
     # 2. receipt
@@ -42,7 +42,7 @@ def judge(store: Store, scene_id: str, accused: str, clues: dict[int, int], stud
     rdoc = store.read("public", "scenes", scene_id, "receipts", accused + ".json")
     if not tester or not rdoc or not verify(tester["sign_pub"], rdoc["signature"], rdoc["receipt"]) or rdoc["receipt"]["package_sha256"] != doc["package_sha256"]:
         bad("The accused tester's receipt is missing, altered or for another package")
-        return done("rejected", "No valid receipt from the accused.")
+        return done("rejected", "There is no valid signed receipt linking the accused tester to this package.")
     receipt = rdoc["receipt"]
     ok(f"{accused}'s RSA-PSS signature on the receipt (16 locked-in picks) verified")
 
@@ -79,7 +79,7 @@ def judge(store: Store, scene_id: str, accused: str, clues: dict[int, int], stud
     body = tester_opening["opening"]
     if not verify(tester["sign_pub"], tester_opening["signature"], body) or body["tester_id"] != accused or body["scene_id"] != scene_id:
         bad("The opening is not signed by the accused tester (an opening from the studio does not count)")
-        return done("rejected", "Invalid opening.")
+        return done("rejected", "The receipt opening was not validly signed by the accused tester for this scene, so it does not count.")
     pk = ot_public(pkg)
     h = bytes.fromhex(doc["package_sha256"])
     vs = {x["spot"]: int(x["v"]) for x in receipt["vs"]}
