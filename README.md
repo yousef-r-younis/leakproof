@@ -40,7 +40,7 @@ The sabotage breaks version B of one hidden spot, so it only shows if Dani picke
 python -m unittest discover -s tests -t . -v
 ```
 
-30 tests, about 30 seconds: the toy OT example, real 2048-bit OT, sender and receiver privacy, tampered package / receipt / signature, honest leak confirmed, framing rejected, identical A/B caught, refusal, too few visible spots, a studio-made opening rejected, and the selective-failure attack caught with signed evidence. `tests/e2e_browser.py` drives the screens in Chrome (needs Playwright).
+31 tests, about 35 seconds: the toy OT example, real 2048-bit OT, sender and receiver privacy, tampered package / receipt / signature, honest leak confirmed, framing rejected, identical A/B caught, refusal, too few visible spots, a studio-made opening rejected, and the selective-failure attack caught with signed evidence. `tests/e2e_browser.py` drives the screens in Chrome (needs Playwright).
 
 ## Design decisions (changes to the original brief)
 
