@@ -129,5 +129,14 @@ class DishonestStudioKeys(unittest.TestCase):
             ot.validate_ot_public_key(ot.OTPublicKey(good.n >> 600 | 1, ot.safe_exponent(2048)))
 
 
+class ExponentChoice(unittest.TestCase):
+    def test_exponent_is_smallest_prime_above_2_2048(self):
+        e = ot.safe_exponent(2048)
+        self.assertEqual(e, 2**2048 + 981)
+        self.assertTrue(ot.is_probable_prime(e))
+        for c in range(2**2048 + 1, e, 2):
+            self.assertFalse(ot.is_probable_prime(c))
+
+
 if __name__ == "__main__":
     unittest.main()
