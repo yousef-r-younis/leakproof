@@ -25,6 +25,10 @@ try:
         p.click('[data-flow=explain]'); p.wait_for_selector('#panel .st-title')
         p.click('[data-flow=code]'); p.wait_for_selector('#panel pre')
         check(f'{name}: code shown', expected in p.inner_text('#panel'), p.inner_text('#panel')[:200]); p.click('[data-flow=code]')
+    # light mode is remembered after a reload
+    p.click('#themeBtn'); p.reload(); p.wait_for_selector('.story')
+    check('light mode is remembered', p.get_attribute('html', 'data-theme') == 'light' and p.inner_text('#themeBtn').upper() == 'DARK MODE')
+    p.click('#themeBtn'); check('back to dark mode', p.get_attribute('html', 'data-theme') == 'dark')
     # Before
     p.wait_for_selector('.story')
     for _ in range(5): p.click('[data-story=next]')

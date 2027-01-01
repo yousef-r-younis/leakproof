@@ -25,7 +25,7 @@ Open <http://localhost:8000> (or double-click `start-windows.bat`), and follow t
 3. **After LeakProof**: play the studio and try to frame Carla yourself (simplified simulation).
 4. **The cryptography**: 12 pages. Arrow keys turn the pages and **C** shows the real source code.
 
-The sabotage breaks version B of one hidden spot, so it only shows if Dani picked B there (about half the time). **Start the demo over** at the bottom of the menu creates new keys and a new scene.
+The sabotage breaks version B of one hidden spot, so it only shows if Dani picked B there (about half the time). **Start the demo over** at the bottom of the menu creates new keys and a new scene. The button at the top right switches between dark and light mode.
 
 ## Troubleshooting
 
