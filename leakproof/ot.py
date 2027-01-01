@@ -73,6 +73,11 @@ def is_probable_prime(n: int, rounds: int = 40) -> bool:
     return True
 
 
+# Why not e = 65537? A dishonest studio could choose a prime p where 65537 divides p-1.
+# Then k^e covers only a small part of the numbers mod p, so the studio can test whether
+# v - x0 or v - x1 is an e-th power and learn the tester's pick for every hidden spot.
+# A prime e larger than N cannot divide p-1 or q-1, so k^e can be any value mod N and
+# v looks equally random for both picks.
 @lru_cache(maxsize=None)
 def safe_exponent(bits: int) -> int:
     """The smallest prime above 2^bits. It is larger than every N of `bits` bits,
